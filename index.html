@@ -1,0 +1,1029 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MoneyPilot — Personal Finance Dashboard</title>
+  <meta name="description" content="Mobile-friendly personal finance dashboard with budgeting, goals, Sankey spending, year planning, printable report, and API scaffolds (budget methods, retirement investments, Coinbase sync, vehicle values)."/>
+
+  <!-- Bootstrap CSS -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" />
+  <!-- Bootstrap Icons -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet" />
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- D3 + Sankey -->
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <script src="https://unpkg.com/d3-sankey@0.12.3/dist/d3-sankey.min.js"></script>
+
+  <style>
+    :root {
+      --brand-blue: #0d6efd; /* BS primary */
+      --brand-red: #dc3545;  /* BS danger */
+      --ink: #0b1220;
+      --muted: #6b7280;
+      --card-radius: 1.25rem;
+    }
+
+    body { background: #f6f8fb; color: var(--ink); }
+
+    .brand-gradient {
+      background: linear-gradient(135deg, rgba(13,110,253,0.95), rgba(220,53,69,0.95));
+    }
+
+    .hero {
+      color: #fff; border-bottom-left-radius: 2rem; border-bottom-right-radius: 2rem;
+    }
+
+    .kpi-card {
+      border: 0; border-radius: var(--card-radius); box-shadow: 0 8px 24px rgba(2, 12, 27, 0.08);
+    }
+
+    .section-title { font-weight: 700; }
+
+    .btn-soft {
+      background: rgba(255,255,255,0.2); color: #fff; backdrop-filter: blur(4px);
+    }
+
+    .nav-pills .nav-link.active { background: var(--brand-blue); }
+
+    .table-rounded { overflow: hidden; border-radius: 1rem; }
+
+    .sankey-wrap { background: #fff; border-radius: var(--card-radius); box-shadow: 0 8px 24px rgba(2, 12, 27, 0.08); }
+
+    /* Print styles */
+    @media print {
+      .no-print { display: none !important; }
+      .print-only { display: block !important; }
+      body { background: #fff; }
+      .card, .sankey-wrap { box-shadow: none !important; border: 1px solid #ccc; }
+      .hero { border-radius: 0; }
+    }
+    .print-only { display: none; }
+
+    /* Small niceties */
+    .progress.rounded-pill { height: 0.9rem; }
+    .form-range::-webkit-slider-thumb { background-color: var(--brand-blue); }
+  </style>
+</head>
+<body>
+  <!-- Navbar -->
+  <nav class="navbar navbar-expand-lg navbar-dark brand-gradient py-3">
+    <div class="container">
+      <a class="navbar-brand fw-bold" href="#"><i class="bi bi-wallet2 me-2"></i>MoneyPilot</a>
+      <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#nav" aria-controls="nav" aria-expanded="false" aria-label="Toggle navigation">
+        <span class="navbar-toggler-icon"></span>
+      </button>
+      <div class="collapse navbar-collapse" id="nav">
+        <ul class="navbar-nav ms-auto mb-2 mb-lg-0">
+          <li class="nav-item"><a class="nav-link" href="#landing">Home</a></li>
+          <li class="nav-item"><a class="nav-link" href="#dashboard">Dashboard</a></li>
+          <li class="nav-item"><a class="nav-link" href="#apis">APIs</a></li>
+          <li class="nav-item"><a class="nav-link" href="#planner">Year Plan</a></li>
+        </ul>
+      </div>
+    </div>
+  </nav>
+
+  <!-- Landing / Hero -->
+  <header id="landing" class="hero brand-gradient py-5">
+    <div class="container">
+      <div class="row align-items-center g-4">
+        <div class="col-12 col-lg-7">
+          <h1 class="display-5 fw-bold">Take control of your money</h1>
+          <p class="lead mb-4">MoneyPilot is a personal finance dashboard that puts your most important budget details front and center—income, expenses, debt, goals, investments, net worth, and more. Track your progress, plan the year, and print a clean report anytime.</p>
+          <div class="d-flex flex-wrap gap-2">
+            <a href="#dashboard" class="btn btn-light text-dark"><i class="bi bi-speedometer2 me-2"></i>Open Dashboard</a>
+            <button class="btn btn-soft" id="btnAddQuick"><i class="bi bi-plus-circle me-2"></i>Quick Add</button>
+            <button class="btn btn-outline-light" id="btnPrint"><i class="bi bi-printer me-2"></i>Print Report</button>
+          </div>
+        </div>
+        <div class="col-12 col-lg-5">
+          <div class="row g-3">
+            <div class="col-6">
+              <div class="card kpi-card text-center">
+                <div class="card-body">
+                  <div class="text-muted small">This Month's Income</div>
+                  <div class="fs-4 fw-bold" id="kpiIncome">$0</div>
+                </div>
+              </div>
+            </div>
+            <div class="col-6">
+              <div class="card kpi-card text-center">
+                <div class="card-body">
+                  <div class="text-muted small">This Month's Expenses</div>
+                  <div class="fs-4 fw-bold" id="kpiExpenses">$0</div>
+                </div>
+              </div>
+            </div>
+            <div class="col-12">
+              <div class="card kpi-card">
+                <div class="card-body d-flex justify-content-between align-items-center">
+                  <div>
+                    <div class="text-muted small">Net Worth</div>
+                    <div class="fs-4 fw-bold" id="kpiNetWorth">$0</div>
+                  </div>
+                  <i class="bi bi-graph-up-arrow fs-2 text-success"></i>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Blue/Red Key Metrics strip -->
+      <div class="row g-3 mt-4">
+        <div class="col-12 col-md-4">
+          <div class="p-3 rounded-4" style="background: rgba(13,110,253,.12)">
+            <div class="d-flex align-items-center justify-content-between">
+              <div>
+                <div class="text-muted small">Inputs (Income)</div>
+                <div class="fs-5 fw-bold" id="metricInputs">$0</div>
+              </div>
+              <i class="bi bi-arrow-down-circle fs-2 text-primary"></i>
+            </div>
+          </div>
+        </div>
+        <div class="col-12 col-md-4">
+          <div class="p-3 rounded-4" style="background: rgba(220,53,69,.12)">
+            <div class="d-flex align-items-center justify-content-between">
+              <div>
+                <div class="text-muted small">Outputs (Expenses)</div>
+                <div class="fs-5 fw-bold" id="metricOutputs">$0</div>
+              </div>
+              <i class="bi bi-arrow-up-circle fs-2 text-danger"></i>
+            </div>
+          </div>
+        </div>
+        <div class="col-12 col-md-4">
+          <div class="p-3 rounded-4 bg-white">
+            <div class="d-flex align-items-center justify-content-between">
+              <div>
+                <div class="text-muted small">Savings Rate</div>
+                <div class="fs-5 fw-bold" id="metricSavingsRate">0%</div>
+              </div>
+              <i class="bi bi-piggy-bank fs-2 text-warning"></i>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Dashboard -->
+  <main id="dashboard" class="py-5">
+    <div class="container">
+      <div class="row g-4">
+        <!-- Quick Add & Goals -->
+        <div class="col-12 col-lg-4">
+          <div class="card kpi-card h-100">
+            <div class="card-body">
+              <h5 class="section-title mb-3"><i class="bi bi-plus-circle me-2"></i>Quick Add</h5>
+              <form id="formAdd" class="row g-2">
+                <div class="col-12">
+                  <select class="form-select" id="addType" required>
+                    <option value="income">Income</option>
+                    <option value="expense">Expense</option>
+                  </select>
+                </div>
+                <div class="col-6">
+                  <input type="date" class="form-control" id="addDate" required />
+                </div>
+                <div class="col-6">
+                  <input type="number" step="0.01" min="0" class="form-control" id="addAmount" placeholder="Amount" required />
+                </div>
+                <div class="col-6">
+                  <input type="text" class="form-control" id="addCategory" placeholder="Category (e.g., Rent)" required />
+                </div>
+                <div class="col-6">
+                  <input type="text" class="form-control" id="addAccount" placeholder="Account (e.g., Checking)" />
+                </div>
+                <div class="col-12 d-grid">
+                  <button class="btn btn-primary" type="submit">Add</button>
+                </div>
+              </form>
+
+              <hr class="my-4"/>
+
+              <h5 class="section-title mb-3"><i class="bi bi-flag me-2"></i>Goals</h5>
+              <!-- Emergency Fund Goal -->
+              <div class="mb-3">
+                <div class="d-flex justify-content-between align-items-end">
+                  <div>
+                    <div class="fw-semibold">Emergency Fund</div>
+                    <div class="text-muted small" id="goalEmergencyLabel">$0 / $0</div>
+                  </div>
+                  <div class="text-end small text-muted" id="goalEmergencyPct">0%</div>
+                </div>
+                <div class="progress rounded-pill mt-2">
+                  <div class="progress-bar" role="progressbar" id="goalEmergencyBar" style="width:0%"></div>
+                </div>
+                <div class="row g-2 mt-2">
+                  <div class="col-6"><input type="number" id="goalEmergencyTarget" class="form-control" placeholder="Target $"/></div>
+                  <div class="col-6"><input type="number" id="goalEmergencyCurrent" class="form-control" placeholder="Current $"/></div>
+                </div>
+                <div class="d-grid mt-2"><button class="btn btn-outline-primary btn-sm" id="saveEmergency">Save Goal</button></div>
+              </div>
+
+              <!-- Debt Elimination Goal -->
+              <div class="mb-3">
+                <div class="d-flex justify-content-between align-items-end">
+                  <div>
+                    <div class="fw-semibold">Debt Elimination</div>
+                    <div class="text-muted small" id="goalDebtLabel">$0 / $0 paid</div>
+                  </div>
+                  <div class="text-end small text-muted" id="goalDebtPct">0%</div>
+                </div>
+                <div class="progress rounded-pill mt-2">
+                  <div class="progress-bar bg-danger" role="progressbar" id="goalDebtBar" style="width:0%"></div>
+                </div>
+                <div class="row g-2 mt-2">
+                  <div class="col-6"><input type="number" id="goalDebtTarget" class="form-control" placeholder="Debt $"/></div>
+                  <div class="col-6"><input type="number" id="goalDebtPaid" class="form-control" placeholder="Paid so far $"/></div>
+                </div>
+                <div class="d-grid mt-2"><button class="btn btn-outline-danger btn-sm" id="saveDebt">Save Goal</button></div>
+              </div>
+
+              <div class="d-grid mt-3">
+                <button class="btn btn-secondary" id="btnResetData"><i class="bi bi-arrow-counterclockwise me-2"></i>Reset Sample Data</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Center column: Charts & Transactions -->
+        <div class="col-12 col-lg-8">
+          <div class="row g-4">
+            <div class="col-12">
+              <div class="card kpi-card">
+                <div class="card-body">
+                  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                    <h5 class="section-title mb-0"><i class="bi bi-columns-gap me-2"></i>Overview</h5>
+                    <span class="text-muted small" id="currentMonthLabel">Month</span>
+                  </div>
+                  <div class="row g-3">
+                    <div class="col-12 col-md-6">
+                      <canvas id="chartIncomeVsExpenses" height="200"></canvas>
+                    </div>
+                    <div class="col-12 col-md-6">
+                      <canvas id="chartNetWorth" height="200"></canvas>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="col-12">
+              <div class="card kpi-card">
+                <div class="card-body">
+                  <h5 class="section-title"><i class="bi bi-list-check me-2"></i>Recent Transactions</h5>
+                  <div class="table-responsive table-rounded">
+                    <table class="table align-middle mb-0">
+                      <thead class="table-light">
+                        <tr>
+                          <th>Date</th>
+                          <th>Type</th>
+                          <th>Category</th>
+                          <th>Account</th>
+                          <th class="text-end">Amount</th>
+                        </tr>
+                      </thead>
+                      <tbody id="txTableBody"></tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="col-12">
+              <div class="sankey-wrap p-3">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                  <h5 class="section-title mb-0"><i class="bi bi-diagram-3 me-2"></i>Spending Flow (Sankey)</h5>
+                  <small class="text-muted">Income → Needs/Wants/Savings → Categories</small>
+                </div>
+                <div id="sankey" style="height:320px; width:100%;"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Debit & Credit Cards Row -->
+      <div class="row g-4 mt-1">
+        <div class="col-12 col-lg-6">
+          <div class="card kpi-card h-100">
+            <div class="card-body">
+              <h5 class="section-title mb-3"><i class="bi bi-credit-card-2-front me-2"></i>Debit & Credit Payments</h5>
+              <div class="table-responsive table-rounded">
+                <table class="table align-middle mb-0">
+                  <thead class="table-light">
+                    <tr>
+                      <th>Card</th>
+                      <th>Type</th>
+                      <th>Due</th>
+                      <th class="text-end">Balance</th>
+                      <th class="text-end">Min Pay</th>
+                    </tr>
+                  </thead>
+                  <tbody id="cardTableBody"></tbody>
+                </table>
+              </div>
+              <div class="row g-2 mt-3">
+                <div class="col-12 col-md-4"><input id="cardName" class="form-control" placeholder="Card name"></div>
+                <div class="col-6 col-md-2">
+                  <select id="cardType" class="form-select">
+                    <option>credit</option>
+                    <option>debit</option>
+                  </select>
+                </div>
+                <div class="col-6 col-md-2"><input id="cardDue" type="date" class="form-control"></div>
+                <div class="col-6 col-md-2"><input id="cardBal" type="number" class="form-control" placeholder="Balance"></div>
+                <div class="col-6 col-md-2"><input id="cardMin" type="number" class="form-control" placeholder="Min"></div>
+                <div class="col-12 d-grid mt-2"><button class="btn btn-outline-primary" id="addCard">Add Card</button></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- APIs & Syncs -->
+        <div id="apis" class="col-12 col-lg-6">
+          <div class="card kpi-card h-100">
+            <div class="card-body">
+              <h5 class="section-title mb-3"><i class="bi bi-plug me-2"></i>APIs & Syncs</h5>
+
+              <div class="accordion" id="apiAccordion">
+                <!-- Budgeting Methods -->
+                <div class="accordion-item">
+                  <h2 class="accordion-header" id="headingMethods">
+                    <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#collapseMethods">Budgeting Methods</button>
+                  </h2>
+                  <div id="collapseMethods" class="accordion-collapse collapse show" data-bs-parent="#apiAccordion">
+                    <div class="accordion-body">
+                      <p class="text-muted small">Fetch curated budgeting frameworks (Zero‑based, 50/30/20, Envelope, etc.).</p>
+                      <div class="d-flex gap-2 mb-2">
+                        <button class="btn btn-sm btn-primary" id="btnFetchMethods">Fetch</button>
+                        <button class="btn btn-sm btn-outline-secondary" id="btnUseZero">Apply Zero‑Based to Month</button>
+                      </div>
+                      <ul class="list-group" id="listMethods"></ul>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Retirement Investments -->
+                <div class="accordion-item">
+                  <h2 class="accordion-header" id="headingRetire">
+                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseRetire">Retirement Investments</button>
+                  </h2>
+                  <div id="collapseRetire" class="accordion-collapse collapse" data-bs-parent="#apiAccordion">
+                    <div class="accordion-body">
+                      <p class="text-muted small">Pull illustrative retirement account balances and contribution suggestions.</p>
+                      <button class="btn btn-sm btn-primary mb-2" id="btnFetchRetire">Fetch</button>
+                      <div id="retireBox" class="small"></div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Coinbase Sync -->
+                <div class="accordion-item">
+                  <h2 class="accordion-header" id="headingCB">
+                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseCB">Sync with Coinbase</button>
+                  </h2>
+                  <div id="collapseCB" class="accordion-collapse collapse" data-bs-parent="#apiAccordion">
+                    <div class="accordion-body">
+                      <p class="text-muted small">Demo sync retrieves crypto balances (mock fallback if no token). For production, use OAuth or a secure token proxy—never expose secrets in the browser.</p>
+                      <div class="input-group input-group-sm mb-2">
+                        <span class="input-group-text">Bearer</span>
+                        <input id="cbToken" class="form-control" placeholder="OAuth token (optional for demo)"/>
+                        <button class="btn btn-primary" id="btnCBsync">Sync</button>
+                      </div>
+                      <div id="cbBox" class="small"></div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Vehicle Values -->
+                <div class="accordion-item">
+                  <h2 class="accordion-header" id="headingVeh">
+                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseVeh">Vehicle Values</button>
+                  </h2>
+                  <div id="collapseVeh" class="accordion-collapse collapse" data-bs-parent="#apiAccordion">
+                    <div class="accordion-body">
+                      <div class="input-group input-group-sm mb-2">
+                        <span class="input-group-text">VIN</span>
+                        <input id="vin" class="form-control" placeholder="e.g., 1HGCM82633A004352"/>
+                        <button class="btn btn-primary" id="btnVIN">Lookup</button>
+                      </div>
+                      <div id="vinBox" class="small"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Year Planner -->
+      <section id="planner" class="mt-5">
+        <div class="row g-4">
+          <div class="col-12 col-xl-7">
+            <div class="card kpi-card h-100">
+              <div class="card-body">
+                <h5 class="section-title mb-3"><i class="bi bi-calendar3 me-2"></i>Plan Spending for the Year</h5>
+                <p class="text-muted small">Set planned spending per month. Compare with actuals throughout the year.</p>
+                <div class="table-responsive table-rounded">
+                  <table class="table align-middle mb-0" id="yearTable">
+                    <thead class="table-light">
+                      <tr>
+                        <th>Month</th>
+                        <th class="text-end">Planned $</th>
+                        <th class="text-end">Actual $</th>
+                      </tr>
+                    </thead>
+                    <tbody></tbody>
+                  </table>
+                </div>
+                <div class="d-flex gap-2 mt-3">
+                  <button class="btn btn-primary" id="saveYearPlan"><i class="bi bi-save me-2"></i>Save Plan</button>
+                  <button class="btn btn-outline-secondary" id="resetYearPlan"><i class="bi bi-arrow-counterclockwise me-2"></i>Reset</button>
+                  <button class="btn btn-outline-dark" id="btnPrint2"><i class="bi bi-printer me-2"></i>Print Report</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="col-12 col-xl-5">
+            <div class="card kpi-card h-100">
+              <div class="card-body">
+                <h5 class="section-title mb-3"><i class="bi bi-bar-chart-line me-2"></i>Planned vs Actual</h5>
+                <canvas id="chartPlannedActual" height="240"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Print Report Content (hidden) -->
+      <section class="print-only container mt-4">
+        <h2 class="mb-3">MoneyPilot — Printable Report</h2>
+        <p class="text-muted">Generated on <span id="printDate"></span></p>
+        <hr />
+        <div class="row">
+          <div class="col-6">
+            <h5>Key Metrics</h5>
+            <ul>
+              <li>This Month's Income: <span id="pIncome"></span></li>
+              <li>This Month's Expenses: <span id="pExpenses"></span></li>
+              <li>Net Worth: <span id="pNetWorth"></span></li>
+              <li>Savings Rate: <span id="pSavingsRate"></span></li>
+            </ul>
+            <h5 class="mt-3">Goals</h5>
+            <ul>
+              <li>Emergency Fund: <span id="pGoalEmergency"></span></li>
+              <li>Debt Elimination: <span id="pGoalDebt"></span></li>
+            </ul>
+          </div>
+          <div class="col-6">
+            <h5>Recent Transactions</h5>
+            <ul id="pTxList" class="small"></ul>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <!-- Footer -->
+  <footer class="py-4 mt-5 bg-white border-top">
+    <div class="container d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <small class="text-muted">&copy; <span id="year"></span> MoneyPilot. Jose A. Hernandez Soto All rights reserved.</small>
+      <small class="text-muted">Made with HTML, CSS, Bootstrap, and JS.</small>
+    </div>
+  </footer>
+
+  <!-- Bootstrap JS -->
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+  <script>
+    /***************************
+     * Utilities & State
+     ***************************/
+    const $$ = (sel, root=document) => root.querySelector(sel);
+    const $$$ = (sel, root=document) => Array.from(root.querySelectorAll(sel));
+    const fmt = (n) => n.toLocaleString(undefined,{style:'currency', currency:'USD'});
+    const todayISO = () => new Date().toISOString().slice(0,10);
+    const monthKey = (d) => new Date(d).toISOString().slice(0,7);
+    const now = new Date();
+
+    const STORAGE_KEYS = {
+      TX: 'pf_transactions',
+      CARDS: 'pf_cards',
+      GOALS: 'pf_goals',
+      YEAR: 'pf_yearPlan',
+      NETWORTH: 'pf_networth'
+    };
+
+    const sample = {
+      transactions: [
+        {date: new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0,10), type:'income', category:'Salary', account:'Checking', amount: 5200},
+        {date: new Date(now.getFullYear(), now.getMonth(), 3).toISOString().slice(0,10), type:'income', category:'Freelance', account:'PayPal', amount: 600},
+        {date: new Date(now.getFullYear(), now.getMonth(), 4).toISOString().slice(0,10), type:'expense', category:'Rent', account:'Checking', amount: 1500},
+        {date: new Date(now.getFullYear(), now.getMonth(), 6).toISOString().slice(0,10), type:'expense', category:'Groceries', account:'Debit - Bank', amount: 320},
+        {date: new Date(now.getFullYear(), now.getMonth(), 7).toISOString().slice(0,10), type:'expense', category:'Utilities', account:'Checking', amount: 210},
+        {date: new Date(now.getFullYear(), now.getMonth(), 9).toISOString().slice(0,10), type:'expense', category:'Gas/Transport', account:'Credit - Travel', amount: 140},
+        {date: new Date(now.getFullYear(), now.getMonth(), 12).toISOString().slice(0,10), type:'expense', category:'Dining', account:'Credit - CashBack', amount: 120},
+        {date: new Date(now.getFullYear(), now.getMonth(), 14).toISOString().slice(0,10), type:'expense', category:'Streaming', account:'Credit - CashBack', amount: 25},
+        {date: new Date(now.getFullYear(), now.getMonth(), 15).toISOString().slice(0,10), type:'expense', category:'Debt Payment', account:'Credit - CashBack', amount: 200},
+        {date: new Date(now.getFullYear(), now.getMonth(), 16).toISOString().slice(0,10), type:'expense', category:'Health', account:'Checking', amount: 85},
+        {date: new Date(now.getFullYear(), now.getMonth(), 20).toISOString().slice(0,10), type:'expense', category:'Fun', account:'Credit - Travel', amount: 95},
+        {date: new Date(now.getFullYear(), now.getMonth(), 22).toISOString().slice(0,10), type:'expense', category:'Savings/Investments', account:'Brokerage', amount: 400}
+      ],
+      cards: [
+        {name:'Credit - CashBack', type:'credit', due: new Date(now.getFullYear(), now.getMonth(), 25).toISOString().slice(0,10), balance: 820, min: 35},
+        {name:'Credit - Travel', type:'credit', due: new Date(now.getFullYear(), now.getMonth(), 18).toISOString().slice(0,10), balance: 460, min: 25},
+        {name:'Debit - Bank', type:'debit', due: '', balance: 2400, min: 0}
+      ],
+      goals: {
+        emergency: { target: 10000, current: 4500 },
+        debt: { target: 5000, paid: 1800 }
+      },
+      networth: {
+        assets: { cash: 6500, investments: 12000, crypto: 0, vehicles: 12000 },
+        liabilities: { loans: 3500, creditCards: 1280 }
+      },
+      yearPlan: Array.from({length:12}, (_,i)=>({
+        monthIndex:i, planned: 2000 + (i%3)*100, actual: 0
+      }))
+    };
+
+    // Load or seed sample data
+    const state = {
+      transactions: JSON.parse(localStorage.getItem(STORAGE_KEYS.TX) || 'null') || sample.transactions,
+      cards: JSON.parse(localStorage.getItem(STORAGE_KEYS.CARDS) || 'null') || sample.cards,
+      goals: JSON.parse(localStorage.getItem(STORAGE_KEYS.GOALS) || 'null') || sample.goals,
+      networth: JSON.parse(localStorage.getItem(STORAGE_KEYS.NETWORTH) || 'null') || sample.networth,
+      yearPlan: JSON.parse(localStorage.getItem(STORAGE_KEYS.YEAR) || 'null') || sample.yearPlan
+    };
+
+    function persist(){
+      localStorage.setItem(STORAGE_KEYS.TX, JSON.stringify(state.transactions));
+      localStorage.setItem(STORAGE_KEYS.CARDS, JSON.stringify(state.cards));
+      localStorage.setItem(STORAGE_KEYS.GOALS, JSON.stringify(state.goals));
+      localStorage.setItem(STORAGE_KEYS.YEAR, JSON.stringify(state.yearPlan));
+      localStorage.setItem(STORAGE_KEYS.NETWORTH, JSON.stringify(state.networth));
+    }
+
+    /***************************
+     * KPI Calculations
+     ***************************/
+    function currentMonthBounds(){
+      const s = new Date(now.getFullYear(), now.getMonth(), 1);
+      const e = new Date(now.getFullYear(), now.getMonth()+1, 0);
+      return {start: s, end: e};
+    }
+
+    function txForMonth(month = now){
+      const mk = monthKey(month);
+      return state.transactions.filter(t => monthKey(t.date) === mk);
+    }
+
+    function calcKPIs(){
+      const monthTx = txForMonth(now);
+      const income = monthTx.filter(t=>t.type==='income').reduce((a,t)=>a+Number(t.amount),0);
+      const expenses = monthTx.filter(t=>t.type==='expense').reduce((a,t)=>a+Number(t.amount),0);
+      const savingsRate = income ? Math.max(0, ((income - expenses)/income)*100) : 0;
+      const netWorth = Object.values(state.networth.assets).reduce((a,b)=>a+Number(b),0) - Object.values(state.networth.liabilities).reduce((a,b)=>a+Number(b),0);
+      return {income, expenses, savingsRate, netWorth};
+    }
+
+    /***************************
+     * Rendering
+     ***************************/
+    let chartIE, chartNW, chartPA; // Chart.js instances
+
+    function renderKPIs(){
+      const {income, expenses, savingsRate, netWorth} = calcKPIs();
+      $$("#kpiIncome").textContent = fmt(income);
+      $$("#kpiExpenses").textContent = fmt(expenses);
+      $$("#kpiNetWorth").textContent = fmt(netWorth);
+      $$("#metricInputs").textContent = fmt(income);
+      $$("#metricOutputs").textContent = fmt(expenses);
+      $$("#metricSavingsRate").textContent = `${savingsRate.toFixed(1)}%`;
+      $$("#currentMonthLabel").textContent = new Date().toLocaleString(undefined,{month:'long', year:'numeric'});
+
+      // Print values
+      $$("#pIncome").textContent = fmt(income);
+      $$("#pExpenses").textContent = fmt(expenses);
+      $$("#pNetWorth").textContent = fmt(netWorth);
+      $$("#pSavingsRate").textContent = `${savingsRate.toFixed(1)}%`;
+      $$("#printDate").textContent = new Date().toLocaleString();
+    }
+
+    function renderTransactions(){
+      const body = $$("#txTableBody");
+      body.innerHTML = '';
+      const rows = [...state.transactions].sort((a,b)=> new Date(b.date)-new Date(a.date)).slice(0,10);
+      rows.forEach(t=>{
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${new Date(t.date).toLocaleDateString()}</td>
+          <td><span class="badge ${t.type==='income'?'bg-success-subtle text-success':'bg-danger-subtle text-danger'} text-capitalize">${t.type}</span></td>
+          <td>${t.category||''}</td>
+          <td class="text-muted small">${t.account||''}</td>
+          <td class="text-end fw-semibold">${fmt(Number(t.amount))}</td>`;
+        body.appendChild(tr);
+      });
+
+      // Print list
+      const pList = $$("#pTxList");
+      pList.innerHTML='';
+      rows.forEach(t=>{
+        const li = document.createElement('li');
+        li.textContent = `${new Date(t.date).toLocaleDateString()} — ${t.type} — ${t.category}: ${fmt(Number(t.amount))}`;
+        pList.appendChild(li);
+      });
+    }
+
+    function renderCards(){
+      const body = $$("#cardTableBody");
+      body.innerHTML = '';
+      state.cards.forEach(c=>{
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${c.name}</td>
+          <td class="text-capitalize">${c.type}</td>
+          <td>${c.due ? new Date(c.due).toLocaleDateString() : '-'}</td>
+          <td class="text-end">${fmt(Number(c.balance))}</td>
+          <td class="text-end">${fmt(Number(c.min||0))}</td>`;
+        body.appendChild(tr);
+      });
+    }
+
+    function renderGoals(){
+      const e = state.goals.emergency || {target:0,current:0};
+      const p = state.goals.debt || {target:0,paid:0};
+
+      const ePct = e.target? Math.min(100,(e.current/e.target)*100):0;
+      $$("#goalEmergencyBar").style.width = ePct+"%";
+      $$("#goalEmergencyLabel").textContent = `${fmt(e.current)} / ${fmt(e.target)}`;
+      $$("#goalEmergencyPct").textContent = ePct.toFixed(0)+"%";
+      $$("#goalEmergencyTarget").value = e.target;
+      $$("#goalEmergencyCurrent").value = e.current;
+
+      const dPct = p.target? Math.min(100,(p.paid/p.target)*100):0;
+      $$("#goalDebtBar").style.width = dPct+"%";
+      $$("#goalDebtLabel").textContent = `${fmt(p.paid)} / ${fmt(p.target)} paid`;
+      $$("#goalDebtPct").textContent = dPct.toFixed(0)+"%";
+      $$("#goalDebtTarget").value = p.target;
+      $$("#goalDebtPaid").value = p.paid;
+
+      // Print
+      $$("#pGoalEmergency").textContent = `${fmt(e.current)} / ${fmt(e.target)} (${ePct.toFixed(0)}%)`;
+      $$("#pGoalDebt").textContent = `${fmt(p.paid)} / ${fmt(p.target)} (${dPct.toFixed(0)}%)`;
+    }
+
+    function initCharts(){
+      const ctxIE = $$("#chartIncomeVsExpenses");
+      chartIE && chartIE.destroy();
+      chartIE = new Chart(ctxIE, {
+        type: 'bar',
+        data: {
+          labels: ['Income','Expenses'],
+          datasets: [{
+            label: 'This Month',
+            data: (function(){ const {income, expenses} = calcKPIs(); return [income, expenses]; })()
+          }]
+        },
+        options: { responsive: true, maintainAspectRatio: false, scales:{ y:{ beginAtZero:true } } }
+      });
+
+      const ctxNW = $$("#chartNetWorth");
+      chartNW && chartNW.destroy();
+      // Build a tiny 6-month net worth line: use current net worth and extrapolate from sample
+      const base = (Object.values(state.networth.assets).reduce((a,b)=>a+Number(b),0) - Object.values(state.networth.liabilities).reduce((a,b)=>a+Number(b),0));
+      const series = Array.from({length:6}, (_,i)=> Math.max(0, base - (5-i)*250 + i*120));
+      chartNW = new Chart(ctxNW, {
+        type:'line',
+        data:{ labels:['-5mo','-4mo','-3mo','-2mo','-1mo','Now'], datasets:[{ label:'Net Worth', data: series, tension: .3, fill: false }]},
+        options:{ responsive:true, maintainAspectRatio:false }
+      });
+
+      const ctxPA = $$("#chartPlannedActual");
+      chartPA && chartPA.destroy();
+      const labels = state.yearPlan.map(m=> new Date(now.getFullYear(), m.monthIndex,1).toLocaleString(undefined,{month:'short'}));
+      chartPA = new Chart(ctxPA, {
+        type:'bar',
+        data:{ labels, datasets:[
+          { label:'Planned', data: state.yearPlan.map(m=>m.planned) },
+          { label:'Actual', data: state.yearPlan.map(m=>m.actual) }
+        ]},
+        options:{ responsive:true, maintainAspectRatio:false, scales:{ y:{ beginAtZero:true } } }
+      });
+    }
+
+    function renderYearTable(){
+      const tbody = $$("#yearTable tbody");
+      tbody.innerHTML = '';
+      state.yearPlan.forEach((row,i)=>{
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${new Date(now.getFullYear(), row.monthIndex, 1).toLocaleString(undefined,{month:'long'})}</td>
+          <td class="text-end"><input type="number" class="form-control form-control-sm text-end" value="${row.planned}" data-i="${i}" data-k="planned"></td>
+          <td class="text-end"><span>${fmt(row.actual)}</span></td>`;
+        tbody.appendChild(tr);
+      });
+
+      // Update Actuals for each month from transactions
+      const grouped = {};
+      state.transactions.forEach(t=>{
+        if(t.type==='expense'){
+          const mk = monthKey(t.date);
+          grouped[mk] = (grouped[mk]||0) + Number(t.amount);
+        }
+      });
+      state.yearPlan.forEach(m=>{
+        const mk = `${now.getFullYear()}-${String(m.monthIndex+1).padStart(2,'0')}`;
+        m.actual = grouped[mk]||0;
+      });
+      if(chartPA){ chartPA.data.datasets[1].data = state.yearPlan.map(m=>m.actual); chartPA.update(); }
+    }
+
+    /***************************
+     * Sankey Diagram
+     ***************************/
+    function renderSankey(){
+      const el = $$("#sankey");
+      el.innerHTML = '';
+      const width = el.clientWidth || 600;
+      const height = el.clientHeight || 320;
+
+      const svg = d3.select(el).append('svg').attr('width', width).attr('height', height);
+      const {income, expenses} = calcKPIs();
+
+      // Categorize expenses into Needs/Wants
+      const needsCats = ['Rent','Utilities','Groceries','Gas/Transport','Health','Insurance'];
+      const wantsCats = ['Dining','Fun','Streaming','Shopping','Travel'];
+
+      const monthTx = txForMonth(now);
+      const byCat = {};
+      monthTx.filter(t=>t.type==='expense').forEach(t=>{ byCat[t.category] = (byCat[t.category]||0) + Number(t.amount); });
+
+      const needsTotal = Object.entries(byCat).filter(([k])=>needsCats.includes(k)).reduce((a, [,v])=>a+v,0);
+      const wantsTotal = Object.entries(byCat).filter(([k])=>wantsCats.includes(k)).reduce((a, [,v])=>a+v,0);
+      const savingsTotal = Math.max(0, income - expenses);
+
+      const nodes = ['Income','Needs','Wants','Savings/Investments', ...Object.keys(byCat)];
+      const nodeIndex = Object.fromEntries(nodes.map((n,i)=>[n,i]));
+
+      const links = [];
+      if(needsTotal>0) links.push({source: nodeIndex['Income'], target: nodeIndex['Needs'], value: needsTotal});
+      if(wantsTotal>0) links.push({source: nodeIndex['Income'], target: nodeIndex['Wants'], value: wantsTotal});
+      if(savingsTotal>0) links.push({source: nodeIndex['Income'], target: nodeIndex['Savings/Investments'], value: savingsTotal});
+
+      // Fan out Needs/Wants to concrete categories
+      Object.entries(byCat).forEach(([cat, val])=>{
+        const bucket = needsCats.includes(cat)? 'Needs' : wantsCats.includes(cat)? 'Wants' : 'Savings/Investments';
+        links.push({source: nodeIndex[bucket], target: nodeIndex[cat], value: val});
+      });
+
+      const sankey = d3.sankey().nodeWidth(15).nodePadding(12).extent([[1,1],[width-1,height-6]]);
+      const graph = sankey({
+        nodes: nodes.map(name=>({name})),
+        links: links.map(l=>Object.assign({}, l))
+      });
+
+      // Links
+      svg.append('g')
+        .attr('fill','none')
+        .selectAll('path')
+        .data(graph.links)
+        .join('path')
+        .attr('d', d3.sankeyLinkHorizontal())
+        .attr('stroke', '#6ea8fe')
+        .attr('stroke-width', d => Math.max(1, d.width))
+        .attr('stroke-opacity', .35);
+
+      // Nodes
+      const node = svg.append('g')
+        .selectAll('g')
+        .data(graph.nodes)
+        .join('g');
+
+      node.append('rect')
+        .attr('x', d => d.x0)
+        .attr('y', d => d.y0)
+        .attr('height', d => d.y1 - d.y0)
+        .attr('width', d => d.x1 - d.x0)
+        .attr('fill', d => ['Income','Savings/Investments'].includes(d.name) ? '#dc3545' : '#0d6efd')
+        .attr('rx', 4);
+
+      node.append('text')
+        .attr('x', d => d.x0 - 6)
+        .attr('y', d => (d.y1 + d.y0) / 2)
+        .attr('dy', '0.35em')
+        .attr('text-anchor', 'end')
+        .text(d => d.name)
+        .filter(d => d.x0 < width / 2)
+        .attr('x', d => d.x1 + 6)
+        .attr('text-anchor', 'start');
+    }
+
+    /***************************
+     * API Scaffolds (fetch with safe fallbacks)
+     ***************************/
+    async function fetchBudgetingMethods(){
+      try {
+        // Replace with your API endpoint that returns an array of {id, name, summary, link}
+        const res = await fetch('https://example.com/api/budgeting-methods', {mode:'no-cors'});
+        // no-cors placeholder will not return usable data; fall back immediately below
+        throw new Error('fallback');
+      } catch (e) {
+        return [
+          {id:'zero', name:'Zero‑Based Budgeting', summary:'Give every dollar a job; income – expenses = 0 each month.', link:'https://www.investopedia.com/terms/z/zero-based-budget.asp'},
+          {id:'503020', name:'50/30/20 Rule', summary:'Allocate 50% needs, 30% wants, 20% savings/debt.', link:'https://www.consumerfinance.gov/ask-cfpb/what-is-the-50-30-20-rule-en-1595/'},
+          {id:'envelope', name:'Envelope System', summary:'Pre-allocate spending into “envelopes” (digital or cash).', link:'https://www.investopedia.com/terms/e/envelope-budgeting.asp'}
+        ];
+      }
+    }
+
+    async function fetchRetirementInvestments(){
+      try {
+        // Replace with your backend aggregator (never call custodians directly from the browser with secrets)
+        const res = await fetch('https://example.com/api/retirement-snapshot', {mode:'no-cors'});
+        throw new Error('fallback');
+      } catch (e) {
+        return {
+          accounts:[
+            {type:'401(k)', provider:'Workplace Plan', balance: 18500, contributionYTD: 6500},
+            {type:'Roth IRA', provider:'Brokerage', balance: 9200, contributionYTD: 2500}
+          ],
+          guidance:'Consider increasing contribution rate by 1–2% to reach annual target.'
+        };
+      }
+    }
+
+    async function syncCoinbase(token){
+      try {
+        if(!token) throw new Error('No token provided; using mock.');
+        const res = await fetch('https://api.coinbase.com/v2/accounts', { headers: { Authorization: `Bearer ${token}` } });
+        const json = await res.json();
+        const balances = (json.data||[]).filter(a=>a.balance && Number(a.balance.amount)>0).map(a=>({
+          currency: a.balance.currency,
+          amount: Number(a.balance.amount)
+        }));
+        return { source:'coinbase', balances };
+      } catch (e){
+        // Mock fallback
+        return { source:'mock', balances:[ {currency:'BTC', amount:0.25}, {currency:'ETH', amount:2.0} ], note:'Demo fallback (no live token).'};
+      }
+    }
+
+    async function fetchVehicleValues(vin){
+      try {
+        if(!vin) throw new Error('No VIN provided');
+        const res = await fetch(`https://example.com/api/vehicle-values?vin=${encodeURIComponent(vin)}`, {mode:'no-cors'});
+        throw new Error('fallback');
+      } catch (e) {
+        // Mock value
+        return { vin, year: 2018, make:'Honda', model:'Civic EX', estValue: 14500 };
+      }
+    }
+
+    function applyZeroBased(){
+      // Simple helper: suggest that planned spending equals income minus savings target
+      const { income, expenses } = calcKPIs();
+      const planned = Math.max(0, income - Math.max(0, income*0.2)); // aim 20% savings
+      state.yearPlan[now.getMonth()].planned = Math.round(planned);
+      persist(); renderYearTable(); initCharts();
+    }
+
+    /***************************
+     * Events
+     ***************************/
+    function wireEvents(){
+      $$("#btnAddQuick").addEventListener('click', ()=>{ document.getElementById('addDate').value = todayISO(); document.getElementById('addAmount').focus(); });
+      $$("#formAdd").addEventListener('submit', (e)=>{
+        e.preventDefault();
+        const t = {
+          date: $$("#addDate").value || todayISO(),
+          type: $$("#addType").value,
+          category: $$("#addCategory").value.trim()||'General',
+          account: $$("#addAccount").value.trim(),
+          amount: Number($$("#addAmount").value)
+        };
+        if(!t.amount || t.amount<=0) return;
+        state.transactions.push(t); persist();
+        renderAll();
+        e.target.reset();
+      });
+
+      $$("#addCard").addEventListener('click', ()=>{
+        const c = { name: $$("#cardName").value.trim(), type: $$("#cardType").value, due: $$("#cardDue").value, balance: Number($$("#cardBal").value)||0, min: Number($$("#cardMin").value)||0 };
+        if(!c.name) return; state.cards.push(c); persist(); renderCards();
+        ["#cardName","#cardBal","#cardMin"].forEach(sel=> $$(sel).value='');
+      });
+
+      $$("#saveEmergency").addEventListener('click', ()=>{
+        state.goals.emergency = { target: Number($$("#goalEmergencyTarget").value)||0, current: Number($$("#goalEmergencyCurrent").value)||0 };
+        persist(); renderGoals();
+      });
+      $$("#saveDebt").addEventListener('click', ()=>{
+        state.goals.debt = { target: Number($$("#goalDebtTarget").value)||0, paid: Number($$("#goalDebtPaid").value)||0 };
+        persist(); renderGoals();
+      });
+
+      $$("#btnPrint").addEventListener('click', ()=>window.print());
+      $$("#btnPrint2").addEventListener('click', ()=>window.print());
+
+      $$("#btnFetchMethods").addEventListener('click', async ()=>{
+        const ul = $$("#listMethods"); ul.innerHTML = '<li class="list-group-item">Loading…</li>';
+        const methods = await fetchBudgetingMethods();
+        ul.innerHTML = '';
+        methods.forEach(m=>{
+          const li = document.createElement('li'); li.className = 'list-group-item';
+          li.innerHTML = `<div class="fw-semibold">${m.name}</div><div class="small text-muted">${m.summary}</div><a class="small" href="${m.link}" target="_blank" rel="noopener">Learn more</a>`;
+          ul.appendChild(li);
+        });
+      });
+
+      $$("#btnUseZero").addEventListener('click', ()=>{ applyZeroBased(); });
+
+      $$("#btnFetchRetire").addEventListener('click', async ()=>{
+        const box = $$("#retireBox"); box.textContent = 'Loading…';
+        const data = await fetchRetirementInvestments();
+        box.innerHTML = data.accounts.map(a=>`${a.type} — ${a.provider}: <strong>${fmt(a.balance)}</strong> (YTD ${fmt(a.contributionYTD)})`).join('<br>') + `<div class="mt-2 text-muted">${data.guidance}</div>`;
+        // Fold into net worth
+        const total = data.accounts.reduce((s,a)=>s+a.balance,0);
+        state.networth.assets.investments = total; persist(); renderAll();
+      });
+
+      $$("#btnCBsync").addEventListener('click', async ()=>{
+        const box = $$("#cbBox"); box.textContent = 'Syncing…';
+        const token = $$("#cbToken").value.trim();
+        const data = await syncCoinbase(token);
+        box.innerHTML = `Source: <em>${data.source}</em><br>` + data.balances.map(b=>`${b.currency}: <strong>${b.amount}</strong>`).join('<br>') + (data.note? `<div class="text-muted mt-1">${data.note}</div>`:'');
+        // Crudely estimate USD value (mock): BTC $60k, ETH $3k
+        const est = data.balances.reduce((s,b)=> s + (b.currency==='BTC'? b.amount*60000 : b.currency==='ETH'? b.amount*3000 : 0), 0);
+        state.networth.assets.crypto = Math.round(est);
+        persist(); renderAll();
+      });
+
+      $$("#btnVIN").addEventListener('click', async ()=>{
+        const vin = $$("#vin").value.trim();
+        const box = $$("#vinBox"); box.textContent = 'Looking up…';
+        const v = await fetchVehicleValues(vin);
+        box.innerHTML = `${v.year} ${v.make} ${v.model} — Estimated Value: <strong>${fmt(v.estValue)}</strong>`;
+        state.networth.assets.vehicles = v.estValue; persist(); renderAll();
+      });
+
+      $$("#saveYearPlan").addEventListener('click', ()=>{
+        $$$('#yearTable input').forEach(inp=>{
+          const i = Number(inp.dataset.i); const k = inp.dataset.k; state.yearPlan[i][k] = Number(inp.value)||0;
+        });
+        persist(); initCharts();
+      });
+
+      $$("#resetYearPlan").addEventListener('click', ()=>{ state.yearPlan = JSON.parse(JSON.stringify(sample.yearPlan)); persist(); renderYearTable(); initCharts(); });
+
+      $$("#btnResetData").addEventListener('click', ()=>{
+        if(confirm('Reset to sample data?')){
+          state.transactions = JSON.parse(JSON.stringify(sample.transactions));
+          state.cards = JSON.parse(JSON.stringify(sample.cards));
+          state.goals = JSON.parse(JSON.stringify(sample.goals));
+          state.networth = JSON.parse(JSON.stringify(sample.networth));
+          state.yearPlan = JSON.parse(JSON.stringify(sample.yearPlan));
+          persist(); renderAll();
+        }
+      });
+
+      // Update year table planned values live
+      $$("#yearTable").addEventListener('input', (e)=>{
+        if(e.target.matches('input[data-i]')){
+          const i = Number(e.target.dataset.i); state.yearPlan[i].planned = Number(e.target.value)||0; if(chartPA){ chartPA.data.datasets[0].data = state.yearPlan.map(m=>m.planned); chartPA.update(); }
+        }
+      });
+
+      // Re-render sankey on resize
+      let resizeTimer;
+      window.addEventListener('resize', ()=>{ clearTimeout(resizeTimer); resizeTimer = setTimeout(renderSankey, 200); });
+    }
+
+    function renderAll(){
+      renderKPIs(); renderTransactions(); renderCards(); renderGoals(); renderYearTable(); initCharts(); renderSankey();
+    }
+
+    /***************************
+     * Init
+     ***************************/
+    (function init(){
+      document.getElementById('year').textContent = new Date().getFullYear();
+      // Default dates
+      document.getElementById('addDate').value = todayISO();
+      wireEvents();
+      renderAll();
+    })();
+  </script>
+</body>
+</html>
+
+    
